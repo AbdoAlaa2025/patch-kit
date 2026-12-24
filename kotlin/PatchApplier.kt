@@ -1,0 +1,70 @@
+// PatchApplier.kt — قارئ باتش DSPATCH1 (انسخه زي ما هو في التطبيق)
+// المواصفة: PATCH-FORMAT.md · التوليد: make_patch.py
+package com.aladdinadv.patchkit
+
+import java.io.*
+import java.security.MessageDigest
+
+fun applyPatch(old: File, patch: File, out: File) {
+    DataInputStream(BufferedInputStream(FileInputStream(patch))).use { din ->
+        val magic = ByteArray(8); din.readFully(magic)
+        require(String(magic, Charsets.US_ASCII) == "DSPATCH1") { "مش باتش DSPATCH1" }
+        require(din.readInt() == 1) { "نسخة صيغة مش مدعومة" }
+        val oldSize = din.readLong()
+        val newSize = din.readLong()
+        val shaOld = ByteArray(32).also { din.readFully(it) }
+        val shaNew = ByteArray(32).also { din.readFully(it) }
+        val ops = din.readInt()
+
+        RandomAccessFile(old, "r").use { src ->
+            require(src.length() == oldSize) { "حجم القديم مش مطابق" }
+            require(sha256(src).contentEquals(shaOld)) { "بصمة القديم مش مطابقة" }
+
+            DataInputStream(InflaterInputStream(din)).use { zin ->
+                RandomAccessFile(out, "rw").use { dst ->
+                    dst.setLength(0)
+                    val md = MessageDigest.getInstance("SHA-256")
+                    val buf = ByteArray(1 shl 20)
+                    repeat(ops) {
+                        when (zin.read()) {
+                            0 -> { // COPY من الملف القديم
+                                val off = zin.readLong(); val len = zin.readLong()
+                                src.seek(off)
+                                var left = len
+                                while (left > 0) {
+                                    val n = minOf(left, buf.size.toLong()).toInt()
+                                    src.readFully(buf, 0, n)
+                                    md.update(buf, 0, n); dst.write(buf, 0, n); left -= n
+                                }
+                            }
+                            1 -> { // ADD بايتات حرفية
+                                var left = zin.readLong()
+                                while (left > 0) {
+                                    val n = minOf(left, buf.size.toLong()).toInt()
+                                    zin.readFully(buf, 0, n)
+                                    md.update(buf, 0, n); dst.write(buf, 0, n); left -= n
+                                }
+                            }
+                            else -> throw IOException("نوع عملية غريب في الباتش")
+                        }
+                    }
+                    require(dst.length() == newSize) { "حجم المخرج مش مطابق" }
+                    require(md.digest().contentEquals(shaNew)) { "بصمة المخرج مش مطابقة" }
+                }
+            }
+        }
+    }
+}
+
+fun sha256(f: File): ByteArray {
+    val md = MessageDigest.getInstance("SHA-256")
+    f.inputStream().use { i ->
+        val b = ByteArray(1 shl 20)
+        while (true) {
+            val n = i.read(b)
+            if (n < 0) break
+            md.update(b, 0, n)
+        }
+    }
+    return md.digest()
+}
