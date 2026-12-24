@@ -5,6 +5,7 @@ package com.aladdinadv.patchkit
 import java.io.*
 import java.net.URI
 import java.security.MessageDigest
+import java.util.zip.InflaterInputStream
 
 /**
  * شرط إلزامي عند اختيار الباتش من `patches[]`: لينك الباتش لازم يكون **https مطلق**.
@@ -73,6 +74,22 @@ fun applyPatch(old: File, patch: File, out: File) {
             }
         }
     }
+}
+
+fun sha256(raf: RandomAccessFile): ByteArray {
+    val md = MessageDigest.getInstance("SHA-256")
+    val pos = raf.filePointer
+    raf.seek(0)
+    val b = ByteArray(1 shl 20)
+    var left = raf.length()
+    while (left > 0) {
+        val n = raf.read(b, 0, minOf(left, b.size.toLong()).toInt())
+        if (n < 0) break
+        md.update(b, 0, n)
+        left -= n
+    }
+    raf.seek(pos)
+    return md.digest()
 }
 
 fun sha256(f: File): ByteArray {
