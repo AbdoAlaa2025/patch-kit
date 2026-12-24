@@ -9,6 +9,8 @@
 | نيو زي | vc174 → vc175 | 133.62 MB | 2.58 MB | 131.04 MB |
 | وِرد | vc512 → vc513 | 162.94 MB | 8.86 MB | 154.08 MB |
 
+> التطبيقات اللي عندها صيغة باتش شغالة ومتحقَّقة (زي مِصراف و فكرة) **تفضل على صيغتها** — الكِت للباقي.
+
 ## خطوتين بس
 
 ### ١) ولّد الباتش (بعد ما الـAPK الجديد يطلع)
@@ -16,7 +18,8 @@
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AbdoAlaa2025/patch-kit/main/make_patch.py \
   | python3 - القديم.apk الجديد.apk --out patches/from-<vc-القديم>.patch \
-      --from-code <vc-القديم> --to-code <vc-الجديد> --snippet
+      --from-code <vc-القديم> --to-code <vc-الجديد> \
+      --base https://<أصل-الفيد> --snippet
 ```
 
 مثال حقيقي:
@@ -24,10 +27,11 @@ curl -fsSL https://raw.githubusercontent.com/AbdoAlaa2025/patch-kit/main/make_pa
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AbdoAlaa2025/patch-kit/main/make_patch.py \
   | python3 - newzy-174.apk newzy-175.apk --out patches/from-174.patch \
-      --from-code 174 --to-code 175 --snippet
+      --from-code 174 --to-code 175 \
+      --base https://newzy-releases.pages.dev --snippet
 ```
 
-المخرج فيه: حجم الباتش · sha256 · ومدخل `patches[]` جاهز.
+المخرج فيه: حجم الباتش · sha256 · ومدخل `patches[]` جاهز بلينك **https مطلق**.
 
 ### ٢) حط المدخل في الفيد وحمّل الملف
 
@@ -35,14 +39,31 @@ curl -fsSL https://raw.githubusercontent.com/AbdoAlaa2025/patch-kit/main/make_pa
 - ضيف المدخل جوه `patches[]` في `release.json` / `version.json`:
 
 ```json
-{"from": 174, "to": 175, "sizeBytes": 2581392, "sha256": "f34d8673…", "url": "/patches/from-174.patch"}
+{"from": 174, "to": 175, "sizeBytes": 2581392, "sha256": "f34d8673…", "url": "https://newzy-releases.pages.dev/patches/from-174.patch"}
 ```
 
-خلّي `patches[]` **مطابق دايماً لآخر نسخة منشورة**. لو الباتش الجديد اتحط في الحقل المفرد `patch` بس وساب `patches[]` فيه مدخل قديم، التطبيق هينزّل الـAPK كامل ومش هتاخد فايدة.
+## ⚠️ شرط إلزامي: لينك الباتش https مطلق
+
+**ممنوع** مسار نسبي زي `"/patches/from-174.patch"`. التطبيق بيرفضه، والنتيجة إن كل التحديثات ترجع تنزّل الـAPK كامل من غير ما حد ياخد باله. ده اللي حصل فعلًا في مِصراف: الباتش كان موجود وشغال، بس الـparser بيقبل `url.startsWith("https://")` بس، فالمسار النسبي اتشال من اللستة.
+
+- المولّد بيرفض `--base` مش بدايته `https://`.
+- القارئ (Kotlin و Java) فيه `patchUrlOrNull()` بيرجّع `null` لأي حاجة مش https مطلق — استخدمها قبل ما تنزّل الباتش.
+- خلّي `patches[]` **مطابق دايماً لآخر نسخة منشورة**. لو الباتش الجديد اتحط في الحقل المفرد `patch` بس، التطبيق هينزّل الـAPK كامل.
 
 ## في التطبيق
 
-انسخ `kotlin/PatchApplier.kt` زي ما هو. بيتحقق من بصمة القديم قبل ما يبدأ، ومن بصمة المخرج بعد ما يخلص. أي فشل ← نزّل الـAPK كامل.
+| نوع التطبيق | الملف |
+|---|---|
+| Kotlin (gradle) | `kotlin/PatchApplier.kt` |
+| أي تطبيق مش Kotlin/gradle — الألعاب اللي بتتجمّع بـjavac + d8 | `java/PatchApplier.java` |
+
+الاتنين بنفس المنطق: تحقق من بصمة القديم قبل ما يبدأ، ومن حجم/بصمة المخرج بعد ما يخلص. أي فشل ← ارمي الملف ونزّل الـAPK كامل.
+
+**ملاحظة لبناء الـJava:** الملف فيه تعليقات عربي، فلو بتجمّع بـjavac زوّد `-encoding UTF-8`:
+
+```bash
+javac -encoding UTF-8 --release 8 -d out src/com/aladdinadv/patchkit/PatchApplier.java
+```
 
 ## التحقق قبل النشر
 
@@ -55,6 +76,7 @@ curl -fsSL https://raw.githubusercontent.com/AbdoAlaa2025/patch-kit/main/make_pa
 
 ## قواعد
 
-1. الباتش مربوط بنسخة قديمة **بالظبط** (بالبصمة). عايز تخدم نسخ أقدم؟ ولّد باتش لكل واحدة (زي riwaq: ٣٤ باتش).
+1. الباتش مربوط بنسخة قديمة **بالظبط** (بالبصمة). عايز تخدم نسخ أقدم؟ ولّد باتش لكل واحدة (زي riwaq: ٣٤ باتش · فكرة: باتش لكل ABI من 91 و92 و93).
 2. الـAPK القديم لازم يكون **المنشور** نفسه، مش بناء محلي — أي فرق بايت في التوقيع يخلّي البصمة تختلف.
-3. الملفات: `make_patch.py` (التوليد والتطبيق) · `PATCH-FORMAT.md` (المواصفة الكاملة) · `kotlin/PatchApplier.kt` (القارئ) · `examples/patches-entry.json`.
+3. التطبيقات اللي بتنشر أكتر من APK (arm64/arm32) محتاجة باتش لكل معمارية، ولينك مطلق لكل واحد.
+4. الملفات: `make_patch.py` (التوليد والتطبيق) · `PATCH-FORMAT.md` (المواصفة الكاملة) · `kotlin/PatchApplier.kt` · `java/PatchApplier.java` · `examples/patches-entry.json`.
