@@ -3,8 +3,27 @@
 package com.aladdinadv.patchkit
 
 import java.io.*
+import java.net.URI
 import java.security.MessageDigest
 
+/**
+ * شرط إلزامي عند اختيار الباتش من `patches[]`: لينك الباتش لازم يكون **https مطلق**.
+ * أي مسار نسبي (زي `/patches/from-174.patch`) بيترفض هنا — التطبيق مش بيحل مسارات
+ * نسبية على أصل الفيد، ولو قبلناها التحديث بيرجع ينزّل الـAPK كامل من غير ما حد ياخد باله.
+ */
+fun patchUrlOrNull(raw: String?): String? {
+    val u = raw?.trim().orEmpty()
+    if (!u.startsWith("https://")) return null
+    val uri = try { URI(u) } catch (e: Exception) { return null }
+    if (uri.host.isNullOrBlank()) return null
+    return u
+}
+
+/**
+ * يطبّق الباتش على القديم ويكتب الجديد.
+ * `patch` لازم يكون اتنزّل من لينك عدّى [patchUrlOrNull]، وأي فشل في التحقق
+ * (بصمة القديم · حجم/بصمة المخرج) معناه: ارمي الملف ونزّل الـAPK كامل.
+ */
 fun applyPatch(old: File, patch: File, out: File) {
     DataInputStream(BufferedInputStream(FileInputStream(patch))).use { din ->
         val magic = ByteArray(8); din.readFully(magic)
