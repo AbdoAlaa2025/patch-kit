@@ -22,7 +22,11 @@
 COPY، والباقي ADD. فالباتش بيبقى تقريباً = حجم المدخلات اللي اتغيّرت + الفهرس.
 
 الاستخدام:
-  python3 make_patch.py old.apk new.apk --out /tmp/x.patch [--from-code 512] [--snippet]
+  python3 make_patch.py old.apk new.apk --out /tmp/x.patch \
+      --from-code 512 --to-code 513 --base https://wird-download.pages.dev --snippet
+
+شرط إلزامي: لينك الباتش في `patches[]` لازم يكون **https مطلق** (مع --base).
+المسار النسبي بيترفض في التطبيق، والباتش كده مش بيوصل للمستخدم.
   python3 make_patch.py --apply old.apk /tmp/x.patch out.apk
 """
 import hashlib
@@ -94,7 +98,7 @@ def _index(mm, spans):
     return idx
 
 
-def build(old, new, out_path, from_code=None, to_code=None):
+def build(old, new, out_path, from_code=None, to_code=None, base=None):
     old_size, new_size = os.path.getsize(old), os.path.getsize(new)
     old_sha, new_sha = sha256_file(old), sha256_file(new)
     with open(old, "rb") as fo, open(new, "rb") as fn:
@@ -147,6 +151,8 @@ def build(old, new, out_path, from_code=None, to_code=None):
     }
     if from_code is not None:
         res["feed_entry"] = {"from": from_code, "sizeBytes": size, "sha256": psha}
+        if base:
+            res["feed_entry"]["url"] = base.rstrip("/") + "/patches/from-%d.patch" % from_code
         if to_code is not None:
             res["feed_entry"]["to"] = to_code
     return res
@@ -229,11 +235,17 @@ def main():
         from_code = int(a[a.index("--from-code") + 1])
     if "--to-code" in a:
         to_code = int(a[a.index("--to-code") + 1])
-    res = build(old, new, out, from_code, to_code)
+    base = a[a.index("--base") + 1] if "--base" in a else None
+    if base is not None and not base.startswith("https://"):
+        raise SystemExit("--base لازم يبدأ بـ https:// (الرابط المطلق شرط إلزامي)")
+    res = build(old, new, out, from_code, to_code, base)
     print(json.dumps(res, ensure_ascii=False, indent=1))
     if "--snippet" in a and from_code is not None:
         e = dict(res["feed_entry"])
-        e["url"] = "/patches/from-%d.patch" % from_code
+        if "url" not in e:
+            e["url"] = "https://<أصل-الفيد>/patches/from-%d.patch" % from_code
+            sys.stderr.write("تحذير: مفيش --base، فالرابط ده مش جاهز. "
+                             "الرابط لازم https مطلق — المسار النسبي بيترفض في التطبيق.\n")
         print("\nمدخل patches[] جاهز:")
         print(json.dumps(e, ensure_ascii=False))
 
