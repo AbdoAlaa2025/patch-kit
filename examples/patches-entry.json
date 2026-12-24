@@ -1,8 +1,9 @@
 {
   "_comment": "المدخل ده بيتحط جوه patches[] في release.json أو version.json. الأرقام من مخرج make_patch.py --snippet. مثال حقيقي متحقَّق: نيو زي vc174 → vc175.",
+  "_rule": "اللينك لازم يكون https مطلق — المسار النسبي مرفوض في التطبيق (شرط إلزامي).",
   "from": 174,
   "to": 175,
   "sizeBytes": 2581392,
   "sha256": "f34d867350988862e5c40330f6eef77899915a5f1c4e9b15b599719a7cd1fdbe",
-  "url": "/patches/from-174.patch"
+  "url": "https://newzy-releases.pages.dev/patches/from-174.patch"
 }
