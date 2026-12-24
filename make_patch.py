@@ -28,6 +28,9 @@ COPY، والباقي ADD. فالباتش بيبقى تقريباً = حجم ا�
 شرط إلزامي: لينك الباتش في `patches[]` لازم يكون **https مطلق** (مع --base).
 المسار النسبي بيترفض في التطبيق، والباتش كده مش بيوصل للمستخدم.
   python3 make_patch.py --apply old.apk /tmp/x.patch out.apk
+
+  خرج --snippet (و--snippet-out FILE): JSON صافي على stdout بس، مناسب للـpipe
+  في json.load. التفاصيل والتحذيرات كلها على stderr.
 """
 import hashlib
 import json
@@ -239,15 +242,27 @@ def main():
     if base is not None and not base.startswith("https://"):
         raise SystemExit("--base لازم يبدأ بـ https:// (الرابط المطلق شرط إلزامي)")
     res = build(old, new, out, from_code, to_code, base)
-    print(json.dumps(res, ensure_ascii=False, indent=1))
-    if "--snippet" in a and from_code is not None:
+    snippet = ("--snippet" in a) or ("--snippet-out" in a)
+    # وضع الـsnippet: stdout = JSON صافي بس (يتعمله pipe في json.load)، وكل الكلام على stderr.
+    if snippet:
+        print(json.dumps(res, ensure_ascii=False, indent=1), file=sys.stderr)
+        if from_code is None:
+            raise SystemExit("--snippet محتاج --from-code")
         e = dict(res["feed_entry"])
         if "url" not in e:
             e["url"] = "https://<أصل-الفيد>/patches/from-%d.patch" % from_code
             sys.stderr.write("تحذير: مفيش --base، فالرابط ده مش جاهز. "
                              "الرابط لازم https مطلق — المسار النسبي بيترفض في التطبيق.\n")
-        print("\nمدخل patches[] جاهز:")
-        print(json.dumps(e, ensure_ascii=False))
+        line = json.dumps(e, ensure_ascii=False)
+        if "--snippet-out" in a:
+            path = a[a.index("--snippet-out") + 1]
+            with open(path, "w") as f:
+                f.write(line + "\n")
+            sys.stderr.write("مدخل patches[] اتكتب في %s\n" % path)
+        else:
+            print(line)
+        return
+    print(json.dumps(res, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":
