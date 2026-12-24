@@ -38,6 +38,17 @@ curl -fsSL https://raw.githubusercontent.com/AbdoAlaa2025/patch-kit/main/make_pa
 
 المخرج فيه: حجم الباتش · sha256 · ومدخل `patches[]` جاهز بلينك **https مطلق**.
 
+**خرج `--snippet` JSON صافي على stdout بس** — مناسب للـpipe في `json.load`؛ التفاصيل والتحذيرات كلها على `stderr`. وفيه كمان `--snippet-out FILE` لو تحب تكتب المدخل في ملف:
+
+```bash
+ENTRY=$(curl -fsSL https://raw.githubusercontent.com/AbdoAlaa2025/patch-kit/main/make_patch.py \
+  | python3 - newzy-174.apk newzy-175.apk --out patches/from-174.patch \
+      --from-code 174 --to-code 175 --base https://newzy-releases.pages.dev --snippet)
+echo "$ENTRY" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['from'], d['sizeBytes'])"
+```
+
+ودورة النشر الكاملة (توليد → pipe للـJSON → تطبيق → مقارنة sha) موجودة كسكربت: `ci-cycle-test.sh`.
+
 ### ٢) حط المدخل في الفيد وحمّل الملف
 
 - ارفع `patches/from-174.patch` على **نفس أصل الفيد**.
